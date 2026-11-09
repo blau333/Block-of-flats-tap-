@@ -1,0 +1,7 @@
+C:\Users\student-niu\Downloads\АИС ЖК tap\bin\Debug\AisProdazhi.exe.config
+C:\Users\student-niu\Downloads\АИС ЖК tap\bin\Debug\AisProdazhi.exe
+C:\Users\student-niu\Downloads\АИС ЖК tap\bin\Debug\AisProdazhi.pdb
+C:\Users\student-niu\Downloads\АИС ЖК tap\obj\x86\Debug\AisProdazhi.csproj.AssemblyReference.cache
+C:\Users\student-niu\Downloads\АИС ЖК tap\obj\x86\Debug\AisProdazhi.csproj.CoreCompileInputs.cache
+C:\Users\student-niu\Downloads\АИС ЖК tap\obj\x86\Debug\AisProdazhi.exe
+C:\Users\student-niu\Downloads\АИС ЖК tap\obj\x86\Debug\AisProdazhi.pdb
