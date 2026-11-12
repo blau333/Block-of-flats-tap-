@@ -32,6 +32,10 @@ namespace WindowsFormsApplication1
         public MainForm()
         {
             InitializeComponent();
+            ApplyVisualTheme();
+            if (LicenseManager.UsageMode == LicenseUsageMode.Designtime)
+                return;
+
             try
             {
                 Db.EnsureDatabase();
@@ -41,8 +45,7 @@ namespace WindowsFormsApplication1
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Не удалось подключиться к базе Access:\n" + ex.Message +
-                    "\n\nПроверьте, что целевая платформа проекта x86.", "Внимание!");
+                MessageBox.Show("Не удалось открыть базу SQLite:\n" + ex.Message, "Внимание!");
             }
             dgvUsers.DataSource = new List<AppUser>
             {
@@ -51,9 +54,122 @@ namespace WindowsFormsApplication1
                 new AppUser { User = "Орлова А. А.",  Role = "Юрист",         State = "Активен" },
                 new AppUser { User = "admin",         Role = "Администратор", State = "Активен" }
             };
+            SetColumnHeader(dgvUsers, "User", "Сотрудник");
+            SetColumnHeader(dgvUsers, "Role", "Роль");
+            SetColumnHeader(dgvUsers, "State", "Статус");
         }
 
-        // ================= загрузка из Access =================
+        private void ApplyVisualTheme()
+        {
+            BackColor = Color.FromArgb(243, 246, 250);
+            pnlTop.BackColor = Color.FromArgb(22, 34, 55);
+            statusStrip.BackColor = Color.White;
+            statusStrip.ForeColor = Color.FromArgb(100, 116, 139);
+            tabMain.BackColor = Color.FromArgb(22, 34, 55);
+            StyleControls(this);
+            StyleDataGridView(dgvClients);
+            StyleDataGridView(dgvUsers);
+        }
+
+        private void StyleControls(Control parent)
+        {
+            foreach (Control control in parent.Controls)
+            {
+                Label label = control as Label;
+                if (label != null)
+                {
+                    if (label.ForeColor == SystemColors.ControlText)
+                        label.ForeColor = Color.FromArgb(51, 65, 85);
+                }
+
+                TextBox textBox = control as TextBox;
+                if (textBox != null)
+                {
+                    textBox.BorderStyle = BorderStyle.FixedSingle;
+                    textBox.BackColor = Color.White;
+                    textBox.ForeColor = Color.FromArgb(30, 41, 59);
+                }
+
+                ComboBox comboBox = control as ComboBox;
+                if (comboBox != null)
+                {
+                    comboBox.FlatStyle = FlatStyle.Flat;
+                    comboBox.BackColor = Color.White;
+                    comboBox.ForeColor = Color.FromArgb(30, 41, 59);
+                }
+
+                Button button = control as Button;
+                if (button != null && !(button.Tag is Apartment))
+                {
+                    bool primary = button.BackColor == Color.FromArgb(37, 99, 235);
+                    button.FlatStyle = FlatStyle.Flat;
+                    button.FlatAppearance.BorderSize = 0;
+                    button.BackColor = primary ? Color.FromArgb(37, 99, 235) : Color.FromArgb(241, 245, 249);
+                    button.ForeColor = primary ? Color.White : Color.FromArgb(51, 65, 85);
+                    button.UseVisualStyleBackColor = false;
+                    button.Cursor = Cursors.Hand;
+                    button.FlatAppearance.MouseOverBackColor = primary
+                        ? Color.FromArgb(29, 78, 216)
+                        : Color.FromArgb(226, 232, 240);
+                    button.FlatAppearance.MouseDownBackColor = primary
+                        ? Color.FromArgb(30, 64, 175)
+                        : Color.FromArgb(203, 213, 225);
+                }
+
+                ListBox listBox = control as ListBox;
+                if (listBox != null)
+                {
+                    listBox.BorderStyle = BorderStyle.FixedSingle;
+                    listBox.BackColor = Color.FromArgb(248, 250, 252);
+                    listBox.ForeColor = Color.FromArgb(51, 65, 85);
+                }
+
+                RichTextBox richTextBox = control as RichTextBox;
+                if (richTextBox != null)
+                {
+                    richTextBox.BackColor = Color.White;
+                    richTextBox.ForeColor = Color.FromArgb(51, 65, 85);
+                    richTextBox.Font = new Font("Segoe UI", 10F);
+                }
+
+                StyleControls(control);
+            }
+        }
+
+        private static void StyleDataGridView(DataGridView grid)
+        {
+            grid.EnableHeadersVisualStyles = false;
+            grid.BorderStyle = BorderStyle.None;
+            grid.BackgroundColor = Color.White;
+            grid.GridColor = Color.FromArgb(226, 232, 240);
+            grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+            grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+            grid.ColumnHeadersHeight = 42;
+            grid.RowTemplate.Height = 38;
+            grid.DefaultCellStyle.Font = new Font("Segoe UI", 9.5F);
+            grid.DefaultCellStyle.ForeColor = Color.FromArgb(51, 65, 85);
+            grid.DefaultCellStyle.BackColor = Color.White;
+            grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(219, 234, 254);
+            grid.DefaultCellStyle.SelectionForeColor = Color.FromArgb(30, 41, 59);
+            grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(248, 250, 252);
+            grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(241, 245, 249);
+            grid.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(71, 85, 105);
+            grid.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            grid.ColumnHeadersDefaultCellStyle.Padding = new Padding(10, 0, 0, 0);
+            grid.DefaultCellStyle.Padding = new Padding(10, 0, 0, 0);
+            grid.RowHeadersVisible = false;
+            grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            grid.MultiSelect = false;
+            grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+        }
+
+        private static void SetColumnHeader(DataGridView grid, string columnName, string headerText)
+        {
+            if (grid.Columns.Contains(columnName))
+                grid.Columns[columnName].HeaderText = headerText;
+        }
+
+        // ================= загрузка из SQLite =================
         private void LoadClients()
         {
             _clients = new List<Client>();
@@ -84,6 +200,14 @@ namespace WindowsFormsApplication1
             List<Client> shown = _clients
                 .Where(c => c.Name.ToLower().Contains(q) || c.Phone.Contains(q)).ToList();
             dgvClients.DataSource = new BindingList<Client>(shown);
+            if (dgvClients.Columns.Contains("Id")) dgvClients.Columns["Id"].Visible = false;
+            if (dgvClients.Columns.Contains("History")) dgvClients.Columns["History"].Visible = false;
+            SetColumnHeader(dgvClients, "Name", "ФИО");
+            SetColumnHeader(dgvClients, "Pasport", "Паспорт");
+            SetColumnHeader(dgvClients, "Phone", "Телефон");
+            SetColumnHeader(dgvClients, "Source", "Источник");
+            SetColumnHeader(dgvClients, "Stage", "Этап");
+            SetColumnHeader(dgvClients, "Manager", "Менеджер");
 
             cmbClient.DataSource = new BindingList<Client>(_clients.ToList());
             cmbDeal.DataSource = new BindingList<Client>(_clients.ToList());
@@ -187,7 +311,7 @@ namespace WindowsFormsApplication1
             lblStatus.Text = "Выбрана кв. " + _selected.Number + (owner != null ? " · клиент: " + owner.Name : "");
         }
 
-        // Меняет статус и сразу сохраняет в Access
+        // Меняет статус и сразу сохраняет в SQLite
         private void ChangeStatus(AptStatus from1, AptStatus from2, AptStatus to, bool needClient, bool clearClient)
         {
             if (_selected == null) { MessageBox.Show("Сначала выберите квартиру.", "Внимание!"); return; }
@@ -331,15 +455,25 @@ namespace WindowsFormsApplication1
                 Color.FromArgb(37, 99, 235), Color.FromArgb(59, 130, 246),
                 Color.FromArgb(96, 165, 250), Color.FromArgb(147, 197, 253)
             };
-            using (Font title = new Font("Segoe UI", 12F, FontStyle.Bold))
-                e.Graphics.DrawString(cmbReport.Text, title, Brushes.Black, 20, 16);
-            int y = 56;
+            e.Graphics.Clear(Color.White);
+            using (Font title = new Font("Segoe UI", 14F, FontStyle.Bold))
+            using (SolidBrush textBrush = new SolidBrush(Color.FromArgb(30, 41, 59)))
+                e.Graphics.DrawString(cmbReport.Text, title, textBrush, 24, 22);
+
+            int maxValue = Math.Max(values.Max(), 1);
+            int barWidth = Math.Max(160, pnlFunnel.ClientSize.Width - 330);
+            int y = 78;
             for (int i = 0; i < names.Length; i++)
             {
+                int width = Math.Max(8, (int)(barWidth * values[i] / (double)maxValue));
+                using (SolidBrush track = new SolidBrush(Color.FromArgb(241, 245, 249)))
+                    e.Graphics.FillRectangle(track, 24, y, barWidth, 34);
                 using (SolidBrush br = new SolidBrush(colors[i]))
-                    e.Graphics.FillRectangle(br, 20, y, Math.Max(values[i], 1) * 20, 34);
-                e.Graphics.DrawString(names[i] + " — " + values[i], Font, Brushes.Black, 28 + Math.Max(values[i], 1) * 20, y + 9);
-                y += 44;
+                    e.Graphics.FillRectangle(br, 24, y, width, 34);
+                using (Font labelFont = new Font("Segoe UI", 9.5F, FontStyle.Bold))
+                using (SolidBrush textBrush = new SolidBrush(Color.FromArgb(51, 65, 85)))
+                    e.Graphics.DrawString(names[i] + "  ·  " + values[i], labelFont, textBrush, 36 + barWidth, y + 8);
+                y += 54;
             }
         }
 
@@ -347,11 +481,27 @@ namespace WindowsFormsApplication1
         private void tabMain_DrawItem(object sender, DrawItemEventArgs e)
         {
             bool selected = e.Index == tabMain.SelectedIndex;
-            using (SolidBrush br = new SolidBrush(selected ? Color.FromArgb(55, 65, 81) : Color.FromArgb(17, 24, 39)))
+            using (SolidBrush br = new SolidBrush(selected ? Color.FromArgb(37, 52, 77) : Color.FromArgb(22, 34, 55)))
                 e.Graphics.FillRectangle(br, e.Bounds);
+            if (selected)
+            {
+                using (SolidBrush accent = new SolidBrush(Color.FromArgb(96, 165, 250)))
+                    e.Graphics.FillRectangle(accent, e.Bounds.X, e.Bounds.Y + 10, 4, e.Bounds.Height - 20);
+            }
             Rectangle textRect = new Rectangle(e.Bounds.X + 14, e.Bounds.Y, e.Bounds.Width - 14, e.Bounds.Height);
-            TextRenderer.DrawText(e.Graphics, tabMain.TabPages[e.Index].Text, Font, textRect, Color.White,
+            using (Font tabFont = new Font("Segoe UI", 9.5F, selected ? FontStyle.Bold : FontStyle.Regular))
+                TextRenderer.DrawText(e.Graphics, tabMain.TabPages[e.Index].Text, tabFont, textRect, Color.White,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+        }
+
+        private void lblTitle_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void cmbFloor_SelectedIndexChanged(object sender, EventArgs e)
+        {
+
         }
     }
 }
