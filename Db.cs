@@ -4,8 +4,6 @@ using System.IO;
 using System.Text;
 using Microsoft.Data.Sqlite;
 
-
-
 // admin admin123 Администратор ivanov ivanov123 Менеджер sidorov sidorov123 Руководитель
 
 namespace WindowsFormsApplication1
@@ -230,14 +228,31 @@ namespace WindowsFormsApplication1
             Exec("CREATE TABLE IF NOT EXISTS [Clients] ([ID] INTEGER PRIMARY KEY AUTOINCREMENT, [FIO] TEXT, " +
                  "[Pasport] TEXT, [Phone] TEXT, [Source] TEXT, [Stage] TEXT, [Manager] TEXT)");
             Exec("CREATE TABLE IF NOT EXISTS [Apartments] ([AptNo] INTEGER PRIMARY KEY, [FloorNo] INTEGER, " +
-                 "[AreaM2] REAL, [StatusName] TEXT, [ClientID] INTEGER)");
+                 "[AreaM2] REAL, [StatusName] TEXT, [ClientID] INTEGER, [HouseID] INTEGER)");
             Exec("CREATE TABLE IF NOT EXISTS [Notes] ([ID] INTEGER PRIMARY KEY AUTOINCREMENT, [ClientID] INTEGER, " +
                  "[NoteDate] TEXT, [NoteText] TEXT)");
+            Exec("CREATE TABLE IF NOT EXISTS [Houses] ([ID] INTEGER PRIMARY KEY AUTOINCREMENT, [Name] TEXT UNIQUE, [FloorsCount] INTEGER)");
+
+            bool hasHouseId = false;
+            foreach (DataRow r in Query("PRAGMA table_info([Apartments])").Rows)
+                if (Str(r["name"]) == "HouseID") hasHouseId = true;
+
+            if (!hasHouseId)
+                Exec("ALTER TABLE [Apartments] ADD COLUMN [HouseID] INTEGER");
+
+           
+            if (Convert.ToInt32(Query("SELECT COUNT(*) FROM [Houses]").Rows[0][0]) == 0)
+                Exec("INSERT INTO [Houses] ([Name], [FloorsCount]) VALUES (?, ?)", "Дом 1", 5);
+
+           
+            Exec("UPDATE [Apartments] SET [HouseID] = (SELECT MIN([ID]) FROM [Houses]) WHERE [HouseID] IS NULL");
         }
 
         private static void SeedBaseData()
         {
-            Transaction(delegate(DbTx tx)
+            int defaultHouseId = Convert.ToInt32(Query("SELECT MIN([ID]) FROM [Houses]").Rows[0][0]);
+
+            Transaction(delegate (DbTx tx)
             {
                 string clientInsert = "INSERT INTO [Clients] ([FIO], [Pasport], [Phone], [Source], [Stage], [Manager]) VALUES (?, ?, ?, ?, ?, ?)";
                 tx.Exec(clientInsert, "Петров Алексей Сергеевич", "2214 123456", "+7 900 111-22-33", "Сайт", "Бронь", "Иванов И.");
@@ -259,8 +274,8 @@ namespace WindowsFormsApplication1
                     {
                         string status = statuses[random.Next(statuses.Length)];
                         object clientId = (status == "Free") ? null : (object)random.Next(1, 4);
-                        tx.Exec("INSERT INTO [Apartments] ([AptNo], [FloorNo], [AreaM2], [StatusName], [ClientID]) VALUES (?, ?, ?, ?, ?)",
-                            apartmentNumber++, floor, areas[random.Next(areas.Length)], status, clientId);
+                        tx.Exec("INSERT INTO [Apartments] ([AptNo], [FloorNo], [AreaM2], [StatusName], [ClientID], [HouseID]) VALUES (?, ?, ?, ?, ?, ?)",
+                            apartmentNumber++, floor, areas[random.Next(areas.Length)], status, clientId, defaultHouseId);
                     }
                 }
             });

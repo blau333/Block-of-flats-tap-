@@ -33,9 +33,9 @@ namespace WindowsFormsApplication1
         public AptStatus Status { get { return ((StatusItem)cmbStatus.SelectedItem).Value; } }
         public int? ClientId { get { return ((OwnerItem)cmbOwner.SelectedItem).Id; } }
 
-        public AddApartmentForm(List<Client> clients, int nextAptNo)
+        public AddApartmentForm(List<Client> clients, int nextAptNo, int maxFloor, Apartment existing = null)
         {
-            Text = "Новая квартира";
+            Text = existing == null ? "Новая квартира" : "Изменить квартиру № " + existing.Number;
             Font = new Font("Segoe UI", 9F);
             BackColor = Color.FromArgb(248, 250, 252);
             ForeColor = Color.FromArgb(51, 65, 85);
@@ -47,18 +47,18 @@ namespace WindowsFormsApplication1
 
             numAptNo.Minimum = 1;
             numAptNo.Maximum = 9999;
-            numAptNo.Value = Math.Max(1, nextAptNo);
+            numAptNo.Value = existing != null ? existing.Number : Math.Max(1, nextAptNo);
             AddRow("Номер квартиры:", numAptNo, 16);
 
             numFloor.Minimum = 1;
-            numFloor.Maximum = 100;
-            numFloor.Value = 1;
+            numFloor.Maximum = Math.Max(1, maxFloor);
+            numFloor.Value = existing != null ? Math.Min(existing.Floor, (int)numFloor.Maximum) : 1;
             AddRow("Номер этажа:", numFloor, 52);
 
             numArea.Minimum = 10;
             numArea.Maximum = 500;
             numArea.DecimalPlaces = 1;
-            numArea.Value = 45;
+            numArea.Value = existing != null ? (decimal)existing.Area : 45;
             AddRow("Площадь, м²:", numArea, 88);
 
             cmbStatus.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -67,19 +67,24 @@ namespace WindowsFormsApplication1
             cmbStatus.Items.Add(new StatusItem { Value = AptStatus.Booked, Name = "Бронь" });
             cmbStatus.Items.Add(new StatusItem { Value = AptStatus.Process, Name = "Оформление" });
             cmbStatus.Items.Add(new StatusItem { Value = AptStatus.Sold, Name = "Продано" });
-            cmbStatus.SelectedIndex = 0;
+            cmbStatus.SelectedIndex = existing != null ? (int)existing.Status : 0;
             AddRow("Статус:", cmbStatus, 124);
 
             cmbOwner.DropDownStyle = ComboBoxStyle.DropDownList;
             cmbOwner.FlatStyle = FlatStyle.Flat;
             cmbOwner.Items.Add(new OwnerItem { Id = null, Name = "— Нет владельца —" });
-            foreach (Client c in clients)
-                cmbOwner.Items.Add(new OwnerItem { Id = c.Id, Name = c.Name });
-            cmbOwner.SelectedIndex = 0;
+            int selectedOwnerIdx = 0;
+            for (int i = 0; i < clients.Count; i++)
+            {
+                cmbOwner.Items.Add(new OwnerItem { Id = clients[i].Id, Name = clients[i].Name });
+                if (existing != null && existing.ClientId == clients[i].Id)
+                    selectedOwnerIdx = i + 1;
+            }
+            cmbOwner.SelectedIndex = selectedOwnerIdx;
             AddRow("Владелец:", cmbOwner, 160);
 
             Button ok = new Button();
-            ok.Text = "Добавить";
+            ok.Text = existing == null ? "Добавить" : "Сохранить";
             ok.Location = new Point(130, 224);
             ok.Size = new Size(105, 32);
             StyleButton(ok, true);
@@ -119,16 +124,13 @@ namespace WindowsFormsApplication1
             button.ForeColor = primary ? Color.White : Color.FromArgb(51, 65, 85);
             button.UseVisualStyleBackColor = false;
             button.Cursor = Cursors.Hand;
-            button.FlatAppearance.MouseOverBackColor = primary
-                ? Color.FromArgb(29, 78, 216)
-                : Color.FromArgb(226, 232, 240);
         }
 
         private void OkClick(object sender, EventArgs e)
         {
             if (Status != AptStatus.Free && !ClientId.HasValue)
             {
-                MessageBox.Show("Для статуса «" + cmbStatus.Text + "» нужно выбрать владельца (клиента).", "Внимание!");
+                MessageBox.Show("Для статуса «" + cmbStatus.Text + "» выберите владельца.", "Внимание!");
                 return;
             }
             if (Status == AptStatus.Free && ClientId.HasValue)

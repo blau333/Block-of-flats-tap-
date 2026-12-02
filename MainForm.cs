@@ -13,9 +13,11 @@ namespace WindowsFormsApplication1
     public partial class MainForm : Form
     {
         private readonly List<Apartment> _apartments = new List<Apartment>();
+        private readonly List<House> _houses = new List<House>();
         private readonly Dictionary<Apartment, Button> _cells = new Dictionary<Apartment, Button>();
         private List<Client> _clients = new List<Client>();
         private Apartment _selected;
+        private ComboBox _cmbHouse;
 
         private static readonly Dictionary<AptStatus, Color> Colors = new Dictionary<AptStatus, Color>
         {
@@ -43,6 +45,8 @@ namespace WindowsFormsApplication1
             btnBlock.Click += btnBlock_Click;
             btnExport.Click += btnExport_Click;
             btnPdf.Click += btnPdf_Click;
+
+            // Кнопка «+ Квартира» на панели фильтров
             Button btnAddApt = new Button();
             btnAddApt.Text = "+ Квартира";
             btnAddApt.Location = new Point(700, 30);
@@ -55,6 +59,81 @@ namespace WindowsFormsApplication1
             btnAddApt.Click += btnAddApt_Click;
             pnlFilters.Controls.Add(btnAddApt);
 
+            // Выбор дома и кнопки «+ Дом», «+ Этаж» на панели легенды
+            Label lblHouse = new Label { Text = "Дом:", AutoSize = true, Location = new Point(480, 7) };
+            _cmbHouse = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(520, 4), Size = new Size(150, 24) };
+            _cmbHouse.SelectedIndexChanged += delegate { UpdateFloorFilter(); BuildChessboard(); };
+
+            Button btnAddHouse = new Button
+            {
+                Text = "+ Дом",
+                Location = new Point(680, 3),
+                Size = new Size(80, 26),
+                BackColor = Color.FromArgb(37, 99, 235),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand
+            };
+            btnAddHouse.FlatAppearance.BorderSize = 0;
+            btnAddHouse.Click += btnAddHouse_Click;
+
+            Button btnAddFloor = new Button
+            {
+                Text = "+ Этаж",
+                Location = new Point(768, 3),
+                Size = new Size(80, 26),
+                BackColor = Color.FromArgb(241, 245, 249),
+                ForeColor = Color.FromArgb(51, 65, 85),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand
+            };
+            btnAddFloor.FlatAppearance.BorderSize = 0;
+            btnAddFloor.Click += btnAddFloor_Click;
+
+            pnlLegend.Controls.AddRange(new Control[] { lblHouse, _cmbHouse, btnAddHouse, btnAddFloor });
+
+            Button btnDeleteHouse = new Button
+            {
+                Text = "Удалить дом",
+                Location = new Point(856, 3),
+                Size = new Size(105, 26),
+                BackColor = Color.FromArgb(254, 226, 226),
+                ForeColor = Color.FromArgb(185, 28, 28),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand
+            };
+            btnDeleteHouse.FlatAppearance.BorderSize = 0;
+            btnDeleteHouse.Click += btnDeleteHouse_Click;
+            pnlLegend.Controls.Add(btnDeleteHouse);
+
+            Button btnEditApt = new Button
+            {
+                Text = "Изменить квартиру",
+                Location = new Point(16, 466),
+                Size = new Size(250, 34),
+                BackColor = Color.FromArgb(241, 245, 249),
+                ForeColor = Color.FromArgb(51, 65, 85),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand
+            };
+            btnEditApt.FlatAppearance.BorderSize = 0;
+            btnEditApt.Click += btnEditApt_Click;
+            pnlAptCard.Controls.Add(btnEditApt);
+
+            Button btnDeleteApt = new Button
+            {
+                Text = "Удалить квартиру",
+                Location = new Point(16, 508),
+                Size = new Size(250, 34),
+                BackColor = Color.FromArgb(254, 226, 226),
+                ForeColor = Color.FromArgb(185, 28, 28),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand
+            };
+            btnDeleteApt.FlatAppearance.BorderSize = 0;
+            btnDeleteApt.Click += btnDeleteApt_Click;
+            pnlAptCard.Controls.Add(btnDeleteApt);
+
             if (Session.Current != null)
             {
                 lblUser.Text = Session.Current.FullName;
@@ -66,6 +145,7 @@ namespace WindowsFormsApplication1
                 Db.EnsureDatabase();
                 LoadClients();
                 LoadApartments();
+                LoadHouses();
                 BuildChessboard();
                 LoadUsers();
             }
@@ -240,28 +320,71 @@ namespace WindowsFormsApplication1
                 a.Area = Convert.ToDouble(r["AreaM2"]);
                 a.Status = (AptStatus)Enum.Parse(typeof(AptStatus), Db.Str(r["StatusName"]));
                 a.ClientId = (r["ClientID"] == DBNull.Value) ? (int?)null : Convert.ToInt32(r["ClientID"]);
+                a.HouseId = (r["HouseID"] == DBNull.Value) ? 1 : Convert.ToInt32(r["HouseID"]);
                 _apartments.Add(a);
             }
+        }
+
+        private House CurrentHouse()
+        {
+            return _cmbHouse != null ? _cmbHouse.SelectedItem as House : null;
+        }
+
+        private void LoadHouses(int? selectId = null)
+        {
+            _houses.Clear();
+            foreach (DataRow r in Db.Query("SELECT * FROM [Houses] ORDER BY [ID]").Rows)
+            {
+                _houses.Add(new House
+                {
+                    Id = Convert.ToInt32(r["ID"]),
+                    Name = Db.Str(r["Name"]),
+                    FloorsCount = Convert.ToInt32(r["FloorsCount"])
+                });
+            }
+            _cmbHouse.DataSource = null;
+            _cmbHouse.DataSource = _houses.ToList();
+            if (selectId.HasValue)
+            {
+                House target = _houses.FirstOrDefault(h => h.Id == selectId.Value);
+                if (target != null) _cmbHouse.SelectedItem = target;
+            }
+            UpdateFloorFilter();
+        }
+
+        private void UpdateFloorFilter()
+        {
+            House h = CurrentHouse();
+            int floors = h != null ? h.FloorsCount : 5;
+            cmbFloor.Items.Clear();
+            cmbFloor.Items.Add("Все");
+            for (int i = 1; i <= floors; i++) cmbFloor.Items.Add(i.ToString());
+            cmbFloor.SelectedIndex = 0;
         }
 
         private void BuildChessboard()
         {
             pnlChess.Controls.Clear();
             _cells.Clear();
+            House house = CurrentHouse();
+            if (house == null) return;
 
             const int labelW = 80, w = 118, h = 66, gap = 8;
             int y = 16;
-            foreach (var group in _apartments.GroupBy(a => a.Floor).OrderByDescending(g => g.Key))
+            var houseApts = _apartments.Where(a => a.HouseId == house.Id).ToList();
+            int maxFloor = Math.Max(house.FloorsCount, houseApts.Count > 0 ? houseApts.Max(a => a.Floor) : 1);
+
+            for (int floor = maxFloor; floor >= 1; floor--)
             {
                 Label floorLabel = new Label();
-                floorLabel.Text = "Этаж " + group.Key;
+                floorLabel.Text = "Этаж " + floor;
                 floorLabel.Location = new Point(12, y + 22);
                 floorLabel.AutoSize = true;
                 floorLabel.ForeColor = Color.Gray;
                 pnlChess.Controls.Add(floorLabel);
 
                 int x = labelW;
-                foreach (Apartment apt in group)
+                foreach (Apartment apt in houseApts.Where(a => a.Floor == floor).OrderBy(a => a.Number))
                 {
                     Button b = new Button();
                     b.Location = new Point(x, y);
@@ -371,29 +494,182 @@ namespace WindowsFormsApplication1
             RefreshColors();
         }
 
+        private void btnAddHouse_Click(object sender, EventArgs e)
+        {
+            string defaultName = "Дом " + (_houses.Count + 1);
+            using (Form f = new Form
+            {
+                Text = "Новый дом",
+                ClientSize = new Size(320, 150),
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                StartPosition = FormStartPosition.CenterParent,
+                MaximizeBox = false,
+                MinimizeBox = false
+            })
+            {
+                Label l1 = new Label { Text = "Название:", Location = new Point(16, 20), AutoSize = true };
+                TextBox txtName = new TextBox { Text = defaultName, Location = new Point(110, 17), Size = new Size(185, 24) };
+                Label l2 = new Label { Text = "Этажей:", Location = new Point(16, 56), AutoSize = true };
+                NumericUpDown numFl = new NumericUpDown { Minimum = 1, Maximum = 100, Value = 5, Location = new Point(110, 53), Size = new Size(80, 24) };
+                Button ok = new Button { Text = "Создать", DialogResult = DialogResult.OK, Location = new Point(110, 98), Size = new Size(90, 30) };
+                Button cancel = new Button { Text = "Отмена", DialogResult = DialogResult.Cancel, Location = new Point(205, 98), Size = new Size(90, 30) };
+                f.Controls.AddRange(new Control[] { l1, txtName, l2, numFl, ok, cancel });
+                f.AcceptButton = ok;
+
+                if (f.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(txtName.Text)) return;
+                try
+                {
+                    int newId = Db.Insert("INSERT INTO [Houses] ([Name], [FloorsCount]) VALUES (?, ?)", txtName.Text.Trim(), (int)numFl.Value);
+                    LoadHouses(newId);
+                    BuildChessboard();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Не удалось создать дом:\n" + ex.Message, "Внимание!");
+                }
+            }
+        }
+
+        private void btnAddFloor_Click(object sender, EventArgs e)
+        {
+            House h = CurrentHouse();
+            if (h == null) return;
+            int newFloors = h.FloorsCount + 1;
+            Db.Exec("UPDATE [Houses] SET [FloorsCount] = ? WHERE [ID] = ?", newFloors, h.Id);
+            LoadHouses(h.Id);
+            BuildChessboard();
+            MessageBox.Show("Добавлен этаж " + newFloors + " в «" + h.Name + "».", "Готово");
+        }
+
         private void btnAddApt_Click(object sender, EventArgs e)
         {
+            House h = CurrentHouse();
+            if (h == null) return;
             int nextNo = _apartments.Count > 0 ? _apartments.Max(a => a.Number) + 1 : 1;
-            using (AddApartmentForm form = new AddApartmentForm(_clients, nextNo))
+            using (AddApartmentForm form = new AddApartmentForm(_clients, nextNo, h.FloorsCount))
             {
                 if (form.ShowDialog(this) != DialogResult.OK) return;
                 try
                 {
-                    Db.Exec(
-                        "INSERT INTO [Apartments] ([AptNo], [FloorNo], [AreaM2], [StatusName], [ClientID]) VALUES (?, ?, ?, ?, ?)",
-                        form.AptNo,
-                        form.FloorNo,
-                        form.AreaM2,
-                        form.Status.ToString(),
-                        form.ClientId.HasValue ? (object)form.ClientId.Value : null);
-
+                    Db.Exec("INSERT INTO [Apartments] ([AptNo], [FloorNo], [AreaM2], [StatusName], [ClientID], [HouseID]) VALUES (?, ?, ?, ?, ?, ?)",
+                        form.AptNo, form.FloorNo, form.AreaM2, form.Status.ToString(),
+                        form.ClientId.HasValue ? (object)form.ClientId.Value : null, h.Id);
                     LoadApartments();
                     BuildChessboard();
-                    MessageBox.Show("Квартира № " + form.AptNo + " добавлена.", "Готово");
                 }
                 catch (Exception ex)
                 {
                     MessageBox.Show("Не удалось добавить квартиру (возможно, такой номер уже существует):\n" + ex.Message, "Внимание!");
+                }
+            }
+        }
+
+        private void btnDeleteApt_Click(object sender, EventArgs e)
+        {
+            if (_selected == null)
+            {
+                MessageBox.Show("Сначала выберите квартиру на шахматке.", "Внимание!");
+                return;
+            }
+
+            DialogResult res = MessageBox.Show(
+                "Удалить квартиру № " + _selected.Number + "?",
+                "Подтверждение",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning);
+
+            if (res != DialogResult.Yes) return;
+
+            try
+            {
+                Db.Exec("DELETE FROM [Apartments] WHERE [AptNo] = ?", _selected.Number);
+                _selected = null;
+
+                lblAptTitle.Text = "Выберите квартиру";
+                lblAptStatus.Text = "—";
+                lblAptArea.Text = "—";
+                lblAptPrice.Text = "—";
+                cmbClient.SelectedIndex = -1;
+                lblStatus.Text = "Квартира удалена";
+
+                LoadApartments();
+                BuildChessboard();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Не удалось удалить квартиру:\n" + ex.Message, "Внимание!");
+            }
+        }
+
+        private void btnDeleteHouse_Click(object sender, EventArgs e)
+        {
+            House h = CurrentHouse();
+            if (h == null) return;
+
+            if (_houses.Count <= 1)
+            {
+                MessageBox.Show("Нельзя удалить единственный дом в системе.", "Внимание!");
+                return;
+            }
+
+            bool hasApartments = _apartments.Any(a => a.HouseId == h.Id);
+            if (hasApartments)
+            {
+                MessageBox.Show(
+                    "Нельзя удалить дом «" + h.Name + "», пока в нём есть квартиры. Сначала удалите все квартиры в этом доме.",
+                    "Внимание!");
+                return;
+            }
+
+            DialogResult res = MessageBox.Show(
+                "Удалить пустой дом «" + h.Name + "»?",
+                "Подтверждение",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning);
+
+            if (res != DialogResult.Yes) return;
+
+            try
+            {
+                Db.Exec("DELETE FROM [Houses] WHERE [ID] = ?", h.Id);
+                _selected = null;
+                LoadHouses();
+                BuildChessboard();
+                lblStatus.Text = "Дом удалён";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Не удалось удалить дом:\n" + ex.Message, "Внимание!");
+            }
+        }
+
+        private void btnEditApt_Click(object sender, EventArgs e)
+        {
+            House h = CurrentHouse();
+            if (_selected == null || h == null)
+            {
+                MessageBox.Show("Сначала выберите квартиру на шахматке.", "Внимание!");
+                return;
+            }
+
+            int oldAptNo = _selected.Number;
+            using (AddApartmentForm form = new AddApartmentForm(_clients, oldAptNo, h.FloorsCount, _selected))
+            {
+                if (form.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    Db.Exec("UPDATE [Apartments] SET [AptNo] = ?, [FloorNo] = ?, [AreaM2] = ?, [StatusName] = ?, [ClientID] = ? WHERE [AptNo] = ?",
+                        form.AptNo, form.FloorNo, form.AreaM2, form.Status.ToString(),
+                        form.ClientId.HasValue ? (object)form.ClientId.Value : null, oldAptNo);
+
+                    LoadApartments();
+                    _selected = _apartments.FirstOrDefault(a => a.Number == form.AptNo);
+                    BuildChessboard();
+                    ShowApartment();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Не удалось изменить квартиру:\n" + ex.Message, "Внимание!");
                 }
             }
         }
@@ -522,14 +798,12 @@ namespace WindowsFormsApplication1
                 StringBuilder sb = new StringBuilder();
                 string author = Session.Current != null ? Session.Current.FullName : "Неизвестно";
 
-                // 1. Шапка отчёта
                 sb.AppendLine(Csv("Отчёт:") + ";" + Csv(reportType));
                 sb.AppendLine(Csv("Период:") + ";" + Csv(dtFrom.Value.ToString("dd.MM.yyyy") + " — " + dtTo.Value.ToString("dd.MM.yyyy")));
                 sb.AppendLine(Csv("Сформирован:") + ";" + Csv(DateTime.Now.ToString("dd.MM.yyyy HH:mm")));
                 sb.AppendLine(Csv("Сотрудник:") + ";" + Csv(author));
                 sb.AppendLine();
 
-                // 2. Разделы в зависимости от выбранного отчёта
                 if (reportType == "Эффективность менеджеров")
                 {
                     sb.AppendLine("Менеджер;Всего клиентов;Бронь;Оформление;Продано;Сумма продаж и оформления, ₽");
@@ -556,7 +830,6 @@ namespace WindowsFormsApplication1
                 }
                 else
                 {
-                    // Воронка продаж и общая финансовая сводка
                     int totalApts = Math.Max(_apartments.Count, 1);
                     int leads = _clients.Count;
 
@@ -582,7 +855,6 @@ namespace WindowsFormsApplication1
                     sb.AppendLine("Выручка по проданным квартирам, ₽;" + totalSoldSum.ToString("0"));
                     sb.AppendLine();
 
-                    // 3. Детализация по квартирам
                     sb.AppendLine("Детализация по квартирам");
                     sb.AppendLine("№ кв.;Этаж;Площадь, м²;Цена, ₽;Статус;Клиент;Телефон;Менеджер");
                     foreach (Apartment a in _apartments.OrderBy(x => x.Number))

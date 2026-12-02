@@ -6,6 +6,7 @@ namespace WindowsFormsApplication1
 
     public class Apartment
     {
+        public int HouseId { get; set; }
         public int Number { get; set; }
         public int Floor { get; set; }
         public double Area { get; set; }
@@ -17,6 +18,14 @@ namespace WindowsFormsApplication1
         {
             get { return (decimal)Area * 115000m; }
         }
+    }
+
+    public class House
+    {
+        public int Id { get; set; }
+        public string Name { get; set; }
+        public int FloorsCount { get; set; }
+        public override string ToString() { return Name; }
     }
 
     public class Client
