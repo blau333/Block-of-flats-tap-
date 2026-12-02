@@ -4,6 +4,10 @@ using System.IO;
 using System.Text;
 using Microsoft.Data.Sqlite;
 
+
+
+// admin admin123 Администратор ivanov ivanov123 Менеджер sidorov sidorov123 Руководитель
+
 namespace WindowsFormsApplication1
 {
     public static class Db

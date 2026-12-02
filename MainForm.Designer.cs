@@ -977,7 +977,7 @@ namespace WindowsFormsApplication1
             // 
             this.lblRole.AutoSize = true;
             this.lblRole.ForeColor = System.Drawing.Color.Silver;
-            this.lblRole.Location = new System.Drawing.Point(880, 18);
+            this.lblRole.Location = new System.Drawing.Point(979, 20);
             this.lblRole.Name = "lblRole";
             this.lblRole.Size = new System.Drawing.Size(37, 15);
             this.lblRole.TabIndex = 1;
@@ -991,7 +991,7 @@ namespace WindowsFormsApplication1
             "Руководитель",
             "Юрист",
             "Администратор"});
-            this.cmbRole.Location = new System.Drawing.Point(925, 14);
+            this.cmbRole.Location = new System.Drawing.Point(1024, 16);
             this.cmbRole.Name = "cmbRole";
             this.cmbRole.Size = new System.Drawing.Size(130, 23);
             this.cmbRole.TabIndex = 2;
@@ -1000,7 +1000,7 @@ namespace WindowsFormsApplication1
             // 
             this.lblUser.AutoSize = true;
             this.lblUser.ForeColor = System.Drawing.Color.White;
-            this.lblUser.Location = new System.Drawing.Point(1075, 18);
+            this.lblUser.Location = new System.Drawing.Point(1174, 20);
             this.lblUser.Name = "lblUser";
             this.lblUser.Size = new System.Drawing.Size(78, 15);
             this.lblUser.TabIndex = 3;

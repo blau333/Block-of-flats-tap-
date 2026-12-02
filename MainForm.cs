@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
 using System.Drawing;
+using System.IO;
 using System.Linq;
+using System.Text;
 using System.Windows.Forms;
 
 namespace WindowsFormsApplication1
@@ -36,27 +38,41 @@ namespace WindowsFormsApplication1
             if (LicenseManager.UsageMode == LicenseUsageMode.Designtime)
                 return;
 
+            btnAddUser.Click += btnAddUser_Click;
+            btnChangeRole.Click += btnChangeRole_Click;
+            btnBlock.Click += btnBlock_Click;
+            btnExport.Click += btnExport_Click;
+            btnPdf.Click += btnPdf_Click;
+            Button btnAddApt = new Button();
+            btnAddApt.Text = "+ Квартира";
+            btnAddApt.Location = new Point(700, 30);
+            btnAddApt.Size = new Size(115, 27);
+            btnAddApt.BackColor = Color.FromArgb(37, 99, 235);
+            btnAddApt.ForeColor = Color.White;
+            btnAddApt.FlatStyle = FlatStyle.Flat;
+            btnAddApt.FlatAppearance.BorderSize = 0;
+            btnAddApt.Cursor = Cursors.Hand;
+            btnAddApt.Click += btnAddApt_Click;
+            pnlFilters.Controls.Add(btnAddApt);
+
+            if (Session.Current != null)
+            {
+                lblUser.Text = Session.Current.FullName;
+                cmbRole.SelectedItem = Session.Current.Role;
+            }
+
             try
             {
                 Db.EnsureDatabase();
                 LoadClients();
                 LoadApartments();
                 BuildChessboard();
+                LoadUsers();
             }
             catch (Exception ex)
             {
                 MessageBox.Show("Не удалось открыть базу SQLite:\n" + ex.Message, "Внимание!");
             }
-            dgvUsers.DataSource = new List<AppUser>
-            {
-                new AppUser { User = "Иванов И. И.",  Role = "Менеджер",      State = "Активен" },
-                new AppUser { User = "Сидоров П. П.", Role = "Руководитель",  State = "Активен" },
-                new AppUser { User = "Орлова А. А.",  Role = "Юрист",         State = "Активен" },
-                new AppUser { User = "admin",         Role = "Администратор", State = "Активен" }
-            };
-            SetColumnHeader(dgvUsers, "User", "Сотрудник");
-            SetColumnHeader(dgvUsers, "Role", "Роль");
-            SetColumnHeader(dgvUsers, "State", "Статус");
         }
 
         private void ApplyVisualTheme()
@@ -169,7 +185,6 @@ namespace WindowsFormsApplication1
                 grid.Columns[columnName].HeaderText = headerText;
         }
 
-        // ================= загрузка из SQLite =================
         private void LoadClients()
         {
             _clients = new List<Client>();
@@ -229,9 +244,11 @@ namespace WindowsFormsApplication1
             }
         }
 
-        // ================= шахматка =================
         private void BuildChessboard()
         {
+            pnlChess.Controls.Clear();
+            _cells.Clear();
+
             const int labelW = 80, w = 118, h = 66, gap = 8;
             int y = 16;
             foreach (var group in _apartments.GroupBy(a => a.Floor).OrderByDescending(g => g.Key))
@@ -311,7 +328,6 @@ namespace WindowsFormsApplication1
             lblStatus.Text = "Выбрана кв. " + _selected.Number + (owner != null ? " · клиент: " + owner.Name : "");
         }
 
-        // Меняет статус и сразу сохраняет в SQLite
         private void ChangeStatus(AptStatus from1, AptStatus from2, AptStatus to, bool needClient, bool clearClient)
         {
             if (_selected == null) { MessageBox.Show("Сначала выберите квартиру.", "Внимание!"); return; }
@@ -344,10 +360,10 @@ namespace WindowsFormsApplication1
             RefreshColors();
         }
 
-        private void btnBook_Click(object sender, EventArgs e)   { ChangeStatus(AptStatus.Free, AptStatus.Free, AptStatus.Booked, true, false); }
-        private void btnDeal_Click(object sender, EventArgs e)   { ChangeStatus(AptStatus.Free, AptStatus.Booked, AptStatus.Process, true, false); }
+        private void btnBook_Click(object sender, EventArgs e) { ChangeStatus(AptStatus.Free, AptStatus.Free, AptStatus.Booked, true, false); }
+        private void btnDeal_Click(object sender, EventArgs e) { ChangeStatus(AptStatus.Free, AptStatus.Booked, AptStatus.Process, true, false); }
         private void btnUnbook_Click(object sender, EventArgs e) { ChangeStatus(AptStatus.Booked, AptStatus.Booked, AptStatus.Free, false, true); }
-        private void btnApply_Click(object sender, EventArgs e)  { RefreshColors(); }
+        private void btnApply_Click(object sender, EventArgs e) { RefreshColors(); }
 
         private void btnReset_Click(object sender, EventArgs e)
         {
@@ -355,7 +371,33 @@ namespace WindowsFormsApplication1
             RefreshColors();
         }
 
-        // ================= CRM =================
+        private void btnAddApt_Click(object sender, EventArgs e)
+        {
+            int nextNo = _apartments.Count > 0 ? _apartments.Max(a => a.Number) + 1 : 1;
+            using (AddApartmentForm form = new AddApartmentForm(_clients, nextNo))
+            {
+                if (form.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    Db.Exec(
+                        "INSERT INTO [Apartments] ([AptNo], [FloorNo], [AreaM2], [StatusName], [ClientID]) VALUES (?, ?, ?, ?, ?)",
+                        form.AptNo,
+                        form.FloorNo,
+                        form.AreaM2,
+                        form.Status.ToString(),
+                        form.ClientId.HasValue ? (object)form.ClientId.Value : null);
+
+                    LoadApartments();
+                    BuildChessboard();
+                    MessageBox.Show("Квартира № " + form.AptNo + " добавлена.", "Готово");
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Не удалось добавить квартиру (возможно, такой номер уже существует):\n" + ex.Message, "Внимание!");
+                }
+            }
+        }
+
         private Client CurrentClient()
         {
             if (dgvClients.CurrentRow == null) return null;
@@ -411,7 +453,7 @@ namespace WindowsFormsApplication1
                 foreach (DataGridViewRow row in dgvClients.Rows)
                 {
                     Client rc = row.DataBoundItem as Client;
-                    if (rc != null && rc.Id == id) { dgvClients.CurrentCell = row.Cells[0]; break; }
+                    if (rc != null && rc.Id == id) { dgvClients.CurrentCell = row.Cells["Name"]; break; }
                 }
                 dgvClients_SelectionChanged(sender, e);
             }
@@ -421,7 +463,6 @@ namespace WindowsFormsApplication1
             }
         }
 
-        // ================= договоры =================
         private void btnGenerate_Click(object sender, EventArgs e)
         {
             Client client = cmbDeal.SelectedItem as Client;
@@ -437,8 +478,206 @@ namespace WindowsFormsApplication1
                 "Стоимость: " + price + "\n";
         }
 
-        // ================= аналитика (по данным из базы) =================
+        private void btnPdf_Click(object sender, EventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(rtbPreview.Text))
+            {
+                MessageBox.Show("Сначала сформируйте договор.", "Внимание!");
+                return;
+            }
+
+            using (SaveFileDialog sfd = new SaveFileDialog())
+            {
+                sfd.Filter = "Документ Word/RTF (*.rtf)|*.rtf|Текстовый файл (*.txt)|*.txt";
+                sfd.FileName = "Договор_" + DateTime.Now.ToString("yyyy-MM-dd");
+                if (sfd.ShowDialog(this) != DialogResult.OK) return;
+
+                if (sfd.FileName.EndsWith(".rtf", StringComparison.OrdinalIgnoreCase))
+                    rtbPreview.SaveFile(sfd.FileName, RichTextBoxStreamType.RichText);
+                else
+                    File.WriteAllText(sfd.FileName, rtbPreview.Text, new UTF8Encoding(true));
+
+                MessageBox.Show("Договор сохранён:\n" + sfd.FileName, "Готово");
+            }
+        }
+
         private void btnBuild_Click(object sender, EventArgs e) { pnlFunnel.Invalidate(); }
+
+        private static string Csv(object value)
+        {
+            string s = (value == null ? "" : value.ToString()).Replace("\"", "\"\"");
+            return "\"" + s + "\"";
+        }
+
+        private void btnExport_Click(object sender, EventArgs e)
+        {
+            string reportType = string.IsNullOrEmpty(cmbReport.Text) ? "Воронка продаж" : cmbReport.Text;
+
+            using (SaveFileDialog sfd = new SaveFileDialog())
+            {
+                sfd.Filter = "CSV файл для Excel (*.csv)|*.csv";
+                sfd.FileName = reportType + "_" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm") + ".csv";
+                if (sfd.ShowDialog(this) != DialogResult.OK) return;
+
+                StringBuilder sb = new StringBuilder();
+                string author = Session.Current != null ? Session.Current.FullName : "Неизвестно";
+
+                // 1. Шапка отчёта
+                sb.AppendLine(Csv("Отчёт:") + ";" + Csv(reportType));
+                sb.AppendLine(Csv("Период:") + ";" + Csv(dtFrom.Value.ToString("dd.MM.yyyy") + " — " + dtTo.Value.ToString("dd.MM.yyyy")));
+                sb.AppendLine(Csv("Сформирован:") + ";" + Csv(DateTime.Now.ToString("dd.MM.yyyy HH:mm")));
+                sb.AppendLine(Csv("Сотрудник:") + ";" + Csv(author));
+                sb.AppendLine();
+
+                // 2. Разделы в зависимости от выбранного отчёта
+                if (reportType == "Эффективность менеджеров")
+                {
+                    sb.AppendLine("Менеджер;Всего клиентов;Бронь;Оформление;Продано;Сумма продаж и оформления, ₽");
+
+                    var managers = _clients
+                        .GroupBy(c => string.IsNullOrWhiteSpace(c.Manager) ? "Не назначен" : c.Manager.Trim())
+                        .OrderByDescending(g => g.Count());
+
+                    foreach (var g in managers)
+                    {
+                        var clientIds = new HashSet<int>(g.Select(c => c.Id));
+                        var mgrApts = _apartments.Where(a => a.ClientId.HasValue && clientIds.Contains(a.ClientId.Value)).ToList();
+
+                        int booked = mgrApts.Count(a => a.Status == AptStatus.Booked);
+                        int process = mgrApts.Count(a => a.Status == AptStatus.Process);
+                        int sold = mgrApts.Count(a => a.Status == AptStatus.Sold);
+                        decimal sum = mgrApts
+                            .Where(a => a.Status == AptStatus.Process || a.Status == AptStatus.Sold)
+                            .Sum(a => a.Price);
+
+                        sb.AppendLine(string.Join(";",
+                            Csv(g.Key), g.Count(), booked, process, sold, sum.ToString("0")));
+                    }
+                }
+                else
+                {
+                    // Воронка продаж и общая финансовая сводка
+                    int totalApts = Math.Max(_apartments.Count, 1);
+                    int leads = _clients.Count;
+
+                    sb.AppendLine("Этап;Количество;Доля от фонда, %;Площадь, м²;Сумма, ₽");
+                    foreach (AptStatus st in Enum.GetValues(typeof(AptStatus)))
+                    {
+                        var list = _apartments.Where(a => a.Status == st).ToList();
+                        double pct = list.Count * 100.0 / totalApts;
+                        double area = list.Sum(a => a.Area);
+                        decimal sum = list.Sum(a => a.Price);
+
+                        sb.AppendLine(string.Join(";",
+                            Csv(Names[st]), list.Count, pct.ToString("0.0"), area.ToString("0.0"), sum.ToString("0")));
+                    }
+
+                    int soldCount = _apartments.Count(a => a.Status == AptStatus.Sold);
+                    double conversion = leads > 0 ? soldCount * 100.0 / leads : 0;
+                    decimal totalSoldSum = _apartments.Where(a => a.Status == AptStatus.Sold).Sum(a => a.Price);
+
+                    sb.AppendLine();
+                    sb.AppendLine("Всего клиентов (лидов);" + leads);
+                    sb.AppendLine("Конверсия из лида в продажу, %;" + conversion.ToString("0.0"));
+                    sb.AppendLine("Выручка по проданным квартирам, ₽;" + totalSoldSum.ToString("0"));
+                    sb.AppendLine();
+
+                    // 3. Детализация по квартирам
+                    sb.AppendLine("Детализация по квартирам");
+                    sb.AppendLine("№ кв.;Этаж;Площадь, м²;Цена, ₽;Статус;Клиент;Телефон;Менеджер");
+                    foreach (Apartment a in _apartments.OrderBy(x => x.Number))
+                    {
+                        Client owner = ClientById(a.ClientId);
+                        sb.AppendLine(string.Join(";",
+                            a.Number,
+                            a.Floor,
+                            a.Area.ToString("0.0"),
+                            a.Price.ToString("0"),
+                            Csv(Names[a.Status]),
+                            Csv(owner != null ? owner.Name : "—"),
+                            Csv(owner != null ? owner.Phone : "—"),
+                            Csv(owner != null ? owner.Manager : "—")));
+                    }
+                }
+
+                File.WriteAllText(sfd.FileName, sb.ToString(), new UTF8Encoding(true));
+                MessageBox.Show("Подробный отчёт сохранён:\n" + sfd.FileName, "Готово");
+            }
+        }
+
+        private void LoadUsers()
+        {
+            DataTable dt = Db.Query("SELECT [ID], [Login], [FullName], [RoleName], [IsActive] FROM [Users] ORDER BY [ID]");
+            dgvUsers.DataSource = dt;
+            if (dgvUsers.Columns.Contains("ID")) dgvUsers.Columns["ID"].Visible = false;
+            SetColumnHeader(dgvUsers, "Login", "Логин");
+            SetColumnHeader(dgvUsers, "FullName", "Сотрудник");
+            SetColumnHeader(dgvUsers, "RoleName", "Роль");
+            SetColumnHeader(dgvUsers, "IsActive", "Активен");
+        }
+
+        private void btnAddUser_Click(object sender, EventArgs e)
+        {
+            if (!Session.IsAdmin)
+            {
+                MessageBox.Show("Добавлять сотрудников может только администратор.", "Доступ запрещён");
+                return;
+            }
+
+            using (AddUserForm form = new AddUserForm())
+            {
+                if (form.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    Db.AddUser(form.LoginName, form.FullName, form.Role, form.Password);
+                    LoadUsers();
+                    MessageBox.Show("Сотрудник добавлен.", "Готово");
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Ошибка добавления (возможно, логин уже занят):\n" + ex.Message, "Внимание!");
+                }
+            }
+        }
+
+        private void btnChangeRole_Click(object sender, EventArgs e)
+        {
+            if (!Session.IsAdmin)
+            {
+                MessageBox.Show("Менять роли может только администратор.", "Доступ запрещён");
+                return;
+            }
+            if (dgvUsers.CurrentRow == null) return;
+
+            int id = Convert.ToInt32(dgvUsers.CurrentRow.Cells["ID"].Value);
+            string currentRole = Db.Str(dgvUsers.CurrentRow.Cells["RoleName"].Value);
+            int idx = Array.IndexOf(Session.Roles, currentRole);
+            string nextRole = Session.Roles[(idx + 1) % Session.Roles.Length];
+
+            Db.Exec("UPDATE [Users] SET [RoleName] = ? WHERE [ID] = ?", nextRole, id);
+            LoadUsers();
+        }
+
+        private void btnBlock_Click(object sender, EventArgs e)
+        {
+            if (!Session.IsAdmin)
+            {
+                MessageBox.Show("Блокировать сотрудников может только администратор.", "Доступ запрещён");
+                return;
+            }
+            if (dgvUsers.CurrentRow == null) return;
+
+            int id = Convert.ToInt32(dgvUsers.CurrentRow.Cells["ID"].Value);
+            if (Session.Current != null && id == Session.Current.Id)
+            {
+                MessageBox.Show("Нельзя заблокировать собственную учётную запись.", "Внимание!");
+                return;
+            }
+
+            bool active = Convert.ToBoolean(dgvUsers.CurrentRow.Cells["IsActive"].Value);
+            Db.Exec("UPDATE [Users] SET [IsActive] = ? WHERE [ID] = ?", !active, id);
+            LoadUsers();
+        }
 
         private void pnlFunnel_Paint(object sender, PaintEventArgs e)
         {
@@ -477,7 +716,6 @@ namespace WindowsFormsApplication1
             }
         }
 
-        // ================= боковое меню (вкладки слева) =================
         private void tabMain_DrawItem(object sender, DrawItemEventArgs e)
         {
             bool selected = e.Index == tabMain.SelectedIndex;
